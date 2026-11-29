@@ -8,6 +8,11 @@ import {
 import { sendAdminInvitationEmail } from "../services/email.js";
 import { analysesStore } from "../store.js";
 import { feedbackRepository } from "../db/feedback-repository.js";
+import {
+  clearTelemetryCache,
+  getSystemTelemetry as collectSystemTelemetry,
+  runSuperAdminMaintenanceCleanup,
+} from "../services/system-telemetry.js";
 
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -52,14 +57,49 @@ export const adminController = {
    * Returns current admin profile, role and accessibility permissions
    */
   async getAdminMe(req, res) {
-    return res.status(200).json({
-      success: true,
-      data: {
-        user: req.user,
-        isSuperAdmin: req.user.role === "superadmin",
-        permissions: req.user.permissions || {},
-      },
-    });
+      return res.status(200).json({
+        success: true,
+        data: {
+          user: req.user,
+          isSuperAdmin: req.user.role === "superadmin",
+          permissions: req.user.permissions || {},
+        },
+      });
+  },
+
+  /**
+   * Returns real-time system architecture topology, DB storage, and external API quotas (Super Admin only)
+   */
+  async getSystemTelemetry(req, res, next) {
+    try {
+      const forceRefresh = req.query.refresh === "true";
+      const telemetry = await collectSystemTelemetry({ forceRefresh });
+      return res.status(200).json({
+        success: true,
+        data: telemetry,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
+   * Executes 1-click hygiene cleanup of expired OTPs, expired sessions, or temp repo caches (Super Admin only)
+   */
+  async runSystemCleanup(req, res, next) {
+    try {
+      const targets = Array.isArray(req.body?.targets) ? req.body.targets : ["all"];
+      const cleanupResult = await runSuperAdminMaintenanceCleanup({ targets });
+      clearTelemetryCache();
+
+      return res.status(200).json({
+        success: true,
+        message: "System cleanup completed successfully.",
+        data: cleanupResult,
+      });
+    } catch (err) {
+      next(err);
+    }
   },
 
   /**

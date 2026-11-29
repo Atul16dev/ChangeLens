@@ -22,6 +22,12 @@ const inviteRateLimiter = createRateLimiter({
 adminRoutes.get("/me", requireAuth, requireAdmin, adminController.getAdminMe);
 
 /**
+ * Super Admin Live System Architecture & Quota Telemetry
+ */
+adminRoutes.get("/telemetry", requireAuth, requireSuperAdmin, adminController.getSystemTelemetry);
+adminRoutes.post("/maintenance/cleanup", requireAuth, requireSuperAdmin, adminController.runSystemCleanup);
+
+/**
  * Super Admin Invitation Management
  */
 adminRoutes.post("/invites", requireAuth, requireSuperAdmin, inviteRateLimiter, adminController.sendInvite);

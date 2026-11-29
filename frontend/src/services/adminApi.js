@@ -37,6 +37,18 @@ export async function getAdminMe() {
   return adminFetch(`${ADMIN_BASE}/me`);
 }
 
+export async function getAdminTelemetry({ refresh = false } = {}) {
+  const qs = refresh ? '?refresh=true' : '';
+  return adminFetch(`${ADMIN_BASE}/telemetry${qs}`);
+}
+
+export async function runAdminCleanup({ targets = ['all'] } = {}) {
+  return adminFetch(`${ADMIN_BASE}/maintenance/cleanup`, {
+    method: 'POST',
+    body: JSON.stringify({ targets }),
+  });
+}
+
 export async function sendAdminInvite({ email, role = 'admin', permissions = {}, expiresInHours = 72 }) {
   return adminFetch(`${ADMIN_BASE}/invites`, {
     method: 'POST',

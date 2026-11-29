@@ -99,6 +99,92 @@ function buildGitHubHeaders(token) {
   return headers;
 }
 
+let lastObservedGitHubRate = {
+  limit: null,
+  remaining: null,
+  resetAt: null,
+  observedAt: null,
+};
+
+export function captureGitHubRateHeaders(headers) {
+  if (!headers || typeof headers.get !== "function") return;
+  const limit = parseInt(headers.get("x-ratelimit-limit") || "", 10);
+  const remaining = parseInt(headers.get("x-ratelimit-remaining") || "", 10);
+  const resetEpoch = parseInt(headers.get("x-ratelimit-reset") || "", 10);
+  if (Number.isFinite(limit) && Number.isFinite(remaining)) {
+    lastObservedGitHubRate = {
+      limit,
+      remaining,
+      resetAt: Number.isFinite(resetEpoch) ? new Date(resetEpoch * 1000).toISOString() : null,
+      observedAt: new Date().toISOString(),
+    };
+  }
+}
+
+/**
+ * Queries GitHub REST API `/rate_limit` (free endpoint that does not consume core quota).
+ * In test mode or if offline, falls back cleanly to last observed headers or defaults.
+ */
+export async function getGitHubRateLimitStatus(token) {
+  const effectiveToken =
+    token && typeof token === "string" && token.trim()
+      ? token.trim()
+      : (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "").trim();
+  const hasToken = Boolean(effectiveToken);
+  const fallbackLimit = hasToken ? 5000 : 60;
+
+  if (process.env.NODE_ENV === "test") {
+    return {
+      hasToken,
+      limit: lastObservedGitHubRate.limit ?? fallbackLimit,
+      remaining: lastObservedGitHubRate.remaining ?? fallbackLimit,
+      resetAt: lastObservedGitHubRate.resetAt,
+      source: lastObservedGitHubRate.observedAt ? "cached-header" : "test-default",
+    };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const response = await fetch("https://api.github.com/rate_limit", {
+      headers: buildGitHubHeaders(effectiveToken),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+
+    captureGitHubRateHeaders(response.headers);
+
+    if (response.ok) {
+      const payload = await response.json();
+      const core = payload?.resources?.core || payload?.rate;
+      if (core && Number.isFinite(core.limit) && Number.isFinite(core.remaining)) {
+        lastObservedGitHubRate = {
+          limit: core.limit,
+          remaining: core.remaining,
+          resetAt: core.reset ? new Date(core.reset * 1000).toISOString() : null,
+          observedAt: new Date().toISOString(),
+        };
+        return {
+          hasToken,
+          limit: core.limit,
+          remaining: core.remaining,
+          resetAt: lastObservedGitHubRate.resetAt,
+          source: "live-api",
+        };
+      }
+    }
+  } catch {
+    // Graceful fallback to last observed headers or tier defaults
+  }
+
+  return {
+    hasToken,
+    limit: lastObservedGitHubRate.limit ?? fallbackLimit,
+    remaining: lastObservedGitHubRate.remaining ?? fallbackLimit,
+    resetAt: lastObservedGitHubRate.resetAt,
+    source: lastObservedGitHubRate.observedAt ? "cached-header" : "estimated-default",
+  };
+}
+
 /**
  * Fetches pull request overview from GitHub API.
  */
@@ -657,14 +743,22 @@ function withRepoSyncLock(lockKey, fn) {
   return next;
 }
 
-async function resolveRepoCacheDir() {
+async function resolveRepoCacheDir({ createIfMissing = true } = {}) {
   if (process.env.CHANGELENS_CACHE_DIR && process.env.CHANGELENS_CACHE_DIR.trim()) {
     const customDir = path.resolve(process.env.CHANGELENS_CACHE_DIR.trim(), "repos");
-    await fs.mkdir(customDir, { recursive: true });
+    if (createIfMissing) {
+      await fs.mkdir(customDir, { recursive: true });
+    }
     return customDir;
   }
 
   const localCache = path.resolve(process.cwd(), ".changelens-cache", "repos");
+  if (!createIfMissing) {
+    if (existsSync(localCache)) return localCache;
+    const tmpCache = path.join(os.tmpdir(), "changelens-cache", "repos");
+    return existsSync(tmpCache) ? tmpCache : localCache;
+  }
+
   try {
     await fs.mkdir(localCache, { recursive: true });
     return localCache;
@@ -676,6 +770,85 @@ async function resolveRepoCacheDir() {
     }
     throw err;
   }
+}
+
+async function computeDirectoryBytes(dirPath) {
+  let totalBytes = 0;
+  try {
+    const entries = await fs.readdir(dirPath, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        totalBytes += await computeDirectoryBytes(fullPath);
+      } else if (entry.isFile()) {
+        const s = await fs.stat(fullPath).catch(() => null);
+        totalBytes += s?.size || 0;
+      }
+    }
+  } catch {
+    return 0;
+  }
+  return totalBytes;
+}
+
+/**
+ * Inspects cached repository count and disk usage inside `.changelens-cache/repos`.
+ */
+export async function inspectRepoCache() {
+  const cacheBase = await resolveRepoCacheDir({ createIfMissing: false });
+  if (!existsSync(cacheBase)) {
+    return { path: cacheBase, dirCount: 0, totalBytes: 0, totalMB: 0 };
+  }
+
+  try {
+    const entries = await fs.readdir(cacheBase, { withFileTypes: true });
+    const repoDirs = entries.filter((e) => e.isDirectory());
+    const totalBytes = await computeDirectoryBytes(cacheBase);
+    return {
+      path: cacheBase,
+      dirCount: repoDirs.length,
+      totalBytes,
+      totalMB: Math.round((totalBytes / (1024 * 1024)) * 100) / 100,
+    };
+  } catch {
+    return { path: cacheBase, dirCount: 0, totalBytes: 0, totalMB: 0 };
+  }
+}
+
+/**
+ * Safely deletes cached cloned repositories inside `.changelens-cache/repos`
+ * while skipping any repository currently locked by an active sync.
+ */
+export async function clearRepoCache() {
+  const cacheBase = await resolveRepoCacheDir({ createIfMissing: false });
+  if (!existsSync(cacheBase)) {
+    return { removedDirs: 0, freedMB: 0 };
+  }
+
+  const entries = await fs.readdir(cacheBase, { withFileTypes: true }).catch(() => []);
+  let removedDirs = 0;
+  let freedBytes = 0;
+
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const entryPath = path.resolve(cacheBase, entry.name);
+    const possibleLockKey = entry.name.replace("_", "/").toLowerCase();
+    if (repoSyncLocks.has(possibleLockKey)) continue;
+
+    const bytes = await computeDirectoryBytes(entryPath);
+    try {
+      await fs.rm(entryPath, { recursive: true, force: true });
+      removedDirs += 1;
+      freedBytes += bytes;
+    } catch {
+      // Skip locked directory on Windows if in active handle use
+    }
+  }
+
+  return {
+    removedDirs,
+    freedMB: Math.round((freedBytes / (1024 * 1024)) * 100) / 100,
+  };
 }
 
 /**

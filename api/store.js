@@ -417,4 +417,16 @@ export const analysesStore = {
   clear() {
     analyses.clear();
   },
+
+  getMemoryCreatedDatesSince(sinceDate) {
+    const cutoff = sinceDate instanceof Date ? sinceDate.getTime() : new Date(sinceDate).getTime();
+    const dates = [];
+    for (const item of analyses.values()) {
+      const ts = item?.createdAt ? new Date(item.createdAt).getTime() : NaN;
+      if (Number.isFinite(ts) && ts >= cutoff) {
+        dates.push(new Date(ts));
+      }
+    }
+    return dates;
+  },
 };

@@ -176,6 +176,25 @@ export const otpRepository = {
     return null;
   },
 
+  async purgeExpiredOrConsumed() {
+    if (isMongoConnected()) {
+      const res = await OtpChallenge.deleteMany({
+        $or: [{ expiresAt: { $lte: new Date() } }, { isConsumed: true }],
+      });
+      return res.deletedCount || 0;
+    }
+
+    const now = Date.now();
+    let removed = 0;
+    for (const [id, challenge] of memoryOtps.entries()) {
+      if (challenge.expires_at <= now || Boolean(challenge.is_consumed)) {
+        memoryOtps.delete(id);
+        removed += 1;
+      }
+    }
+    return removed;
+  },
+
   clearMemory() {
     memoryOtps.clear();
   },

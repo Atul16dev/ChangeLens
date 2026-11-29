@@ -44,6 +44,64 @@ export function isCloudinaryConfigured() {
 }
 
 /**
+ * Fetches live account usage & quota ratios from Cloudinary Admin Usage API.
+ * Skips external HTTP calls when Cloudinary credentials are missing or in test env.
+ */
+export async function getCloudinaryUsage() {
+  if (!initCloudinary()) {
+    return { configured: false };
+  }
+
+  if (process.env.NODE_ENV === "test") {
+    return {
+      configured: true,
+      plan: "Free (Test Snapshot)",
+      storageUsedMB: 0,
+      storageLimitMB: 25600,
+      bandwidthUsedMB: 0,
+      creditsUsed: 0,
+      creditsLimit: 25,
+      usagePercent: 0,
+    };
+  }
+
+  try {
+    const usage = await cloudinary.api.usage();
+    const storageBytes = usage?.storage?.usage ?? 0;
+    const storageLimitBytes = usage?.storage?.limit ?? 25 * 1024 * 1024 * 1024;
+    const bandwidthBytes = usage?.bandwidth?.usage ?? 0;
+    const creditsUsed = usage?.credits?.usage ?? 0;
+    const creditsLimit = usage?.credits?.limit ?? 25;
+
+    const storageUsedMB = Math.round((storageBytes / (1024 * 1024)) * 100) / 100;
+    const storageLimitMB = Math.round((storageLimitBytes / (1024 * 1024)) * 100) / 100;
+    const bandwidthUsedMB = Math.round((bandwidthBytes / (1024 * 1024)) * 100) / 100;
+
+    const storagePct = storageLimitBytes > 0 ? (storageBytes / storageLimitBytes) * 100 : 0;
+    const creditsPct = creditsLimit > 0 ? (creditsUsed / creditsLimit) * 100 : 0;
+    const usagePercent = Math.round(Math.max(storagePct, creditsPct) * 10) / 10;
+
+    return {
+      configured: true,
+      plan: usage?.plan || "Free",
+      storageUsedMB,
+      storageLimitMB,
+      bandwidthUsedMB,
+      creditsUsed: Math.round(creditsUsed * 100) / 100,
+      creditsLimit,
+      transformationsUsed: usage?.transformations?.usage ?? 0,
+      usagePercent,
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      error: err?.message || "Failed to fetch Cloudinary usage",
+      usagePercent: 0,
+    };
+  }
+}
+
+/**
  * Uploads or updates a user profile avatar on Cloudinary.
  * Applies automated facial gravity cropping to 320x320 and serves in modern WebP/AVIF formats (f_auto, q_auto).
  * Uses predictable public_id "user_<userId>" so re-uploads overwrite without bloating storage.

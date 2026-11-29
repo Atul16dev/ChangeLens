@@ -3,7 +3,7 @@
 [![ChangeLens CI/CD Pipeline](https://github.com/Atul16dev/ChangeLens/actions/workflows/ci.yml/badge.svg)](https://github.com/Atul16dev/ChangeLens/actions/workflows/ci.yml)
 ![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/Automated%20Tests-269%20Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Automated%20Tests-277%20Passing-brightgreen)
 
 ChangeLens is an enterprise-grade code change blast radius analysis and static intelligence platform. It parses source trees deterministically using offline Tree-Sitter WASM, generates reverse dependency blast-radius graphs, isolates impacted symbols, flags broken imports, scores risk deterministically (0–100), and provides AI-powered pull request risk reviews.
 
@@ -31,6 +31,11 @@ ChangeLens is an enterprise-grade code change blast radius analysis and static i
    - Asynchronous Background Job Queue (`QUEUED -> PROCESSING -> COMPLETED`) with live SSE (with keep-alive heartbeats) and polling updates plus a deterministic 0–100 Explainable Risk Scoring Engine.
    - Community 5-Star Feedback Portal (`Feedback` model) for public & per-analysis ratings and analytics.
    - Role-Based Admin & Moderation Console (`AdminInvitation` & `User` moderation controls) for super-admin invites, granular permission updates, account bans/unbans, and activity notes.
+8. **Super Admin D3.js Infrastructure Control Center & Proactive Quota Alerting**:
+   - Interactive D3.js Live System Architecture Flowchart (`Frontend → Express API → MongoDB / Cloudinary / GitHub / Gemini / SMTP`) with Green (`<70%`), Yellow (`70–85%`), and Red (`>85%`) health indicators and animated flow connectors.
+   - Single-pane Storage & API Quota Progress Bars with `d3.arc()` Radial Gauges, MongoDB `d3.pie()` Data/Index/Free Donut Breakdown, and a 7-Day `d3.area()` Daily Growth Trend chart.
+   - Smart "Upgrade Readiness" Alerts plus 24×7 background monitoring that emails Super Admins when any configured database or API exceeds `90%` capacity (12h per-service cooldown & SMTP self-protection).
+   - 1-Click Super Admin Hygiene Cleanup Controls for expired OTPs, expired sessions, and temporary `.changelens-cache` directories.
 
 ---
 
@@ -45,7 +50,7 @@ ChangeLens is an enterprise-grade code change blast radius analysis and static i
 # Install root dependencies (including AST engine, Mongoose/MongoDB, Argon2, Nodemailer)
 npm install
 
-# Install frontend dependencies (React 19, Tailwind CSS, React Flow, Three.js)
+# Install frontend dependencies (React 19, Tailwind CSS, React Flow, Three.js, D3.js)
 npm install --prefix frontend
 ```
 
@@ -64,6 +69,7 @@ Key configuration values:
 - `COOKIE_SECURE` / `COOKIE_SAMESITE`: Session cookie transport settings (`false` / `lax` for local HTTP; `true` / `none` for cross-site HTTPS hosting).
 - `SUPER_ADMIN_EMAILS`: Comma-separated list of bootstrap super-admin email addresses.
 - `CHANGELENS_CACHE_DIR`: Optional directory path for cloned repository caches (defaults to `.changelens-cache/repos` with automatic OS temp-directory fallback on read-only containers).
+- `MONGO_QUOTA_MB` / `QUOTA_EMAIL_THRESHOLD_PERCENT` / `QUOTA_ALERT_COOLDOWN_MS`: Optional Super Admin telemetry tier limits (`512` MB default) and proactive alert email thresholds (`>90%`, `12h` cooldown).
 
 ### 4. Running the Development Servers
 ```powershell
@@ -104,9 +110,9 @@ The test suite validates:
 - Symbol-Level Impact, Explainable 0–100 Risk Scoring & Predictive Test Selection
 - Async Analysis Queue & Graph Layout / What-If Simulation
 - Full Authentication Flow (Argon2id, Email OTP, Google & GitHub OAuth, Rate Limiting, Session Rotation, RBAC Admin)
-- Tracked Repositories Hub, Feedback, CI Runner & REST API Endpoints
+- Tracked Repositories Hub, Feedback, Infrastructure Telemetry, Cleanup & REST API Endpoints
 
-All **269 automated tests** execute cleanly with zero external network or database dependencies.
+All **277 automated tests** execute cleanly with zero external network or database dependencies.
 
 ---
 
@@ -181,6 +187,8 @@ All **269 automated tests** execute cleanly with zero external network or databa
 | `GET` | `/api/v1/feedback/stats` | Fetch aggregated rating distribution and summary metrics | Public |
 | `GET` | `/api/v1/feedback/analysis/:analysisId` | Fetch feedback linked to a specific analysis ID | Public |
 | `GET` | `/api/v1/admin/me` | Return current admin role and granular permissions | Admin / Super-Admin |
+| `GET` | `/api/v1/admin/telemetry` | Fetch live system architecture topology, D3 quota metrics, 7-day trend & alerts | `requireSuperAdmin` |
+| `POST` | `/api/v1/admin/maintenance/cleanup` | Purge expired OTPs, stale sessions, or `.changelens-cache` temp clones | `requireSuperAdmin` |
 | `POST` | `/api/v1/admin/invites` | Create and send an admin role invitation link | Super-Admin |
 | `GET` | `/api/v1/admin/invites` | List pending and historical admin invitations | Admin / Super-Admin |
 | `DELETE` | `/api/v1/admin/invites/:id` | Revoke or delete an admin invitation | Admin / Super-Admin |

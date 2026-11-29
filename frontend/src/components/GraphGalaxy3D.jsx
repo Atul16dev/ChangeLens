@@ -186,6 +186,7 @@ export function GraphGalaxy3D({
   onExitSimulation,
   isFullscreen,
   onToggleFullscreen,
+  onToggleDimension,
 }) {
   const containerRef = useRef(null);
   const gizmoRef = useRef(null);

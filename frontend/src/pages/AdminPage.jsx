@@ -20,6 +20,7 @@ import {
   Sparkles,
   Ban,
   Eye,
+  Activity,
 } from 'lucide-react';
 import { useAuth } from '../context/auth-context.js';
 import {
@@ -36,6 +37,7 @@ import { InviteAdminModal } from '../components/admin/InviteAdminModal.jsx';
 import { EditPermissionsModal } from '../components/admin/EditPermissionsModal.jsx';
 import { BanUserModal } from '../components/admin/BanUserModal.jsx';
 import { UserActivityModal } from '../components/admin/UserActivityModal.jsx';
+import { SystemTelemetryFlowchart } from '../components/admin/SystemTelemetryFlowchart.jsx';
 
 export function AdminPage() {
   const { user } = useAuth();
@@ -368,6 +370,20 @@ export function AdminPage() {
                 <span>{activeUsersCount} Active</span>
               </span>
             </button>
+
+            {isSuperAdmin && (
+              <button
+                onClick={() => setActiveTab('telemetry')}
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+                  activeTab === 'telemetry'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Activity className="w-3.5 h-3.5 shrink-0" />
+                <span>System Flowchart</span>
+              </button>
+            )}
           </div>
 
           {/* Search & Refresh */}
@@ -857,6 +873,11 @@ export function AdminPage() {
               </div>
             )}
           </div>
+        )}
+
+        {/* Tab 4: Live System Architecture & Quota Telemetry (Super Admin Only) */}
+        {activeTab === 'telemetry' && isSuperAdmin && (
+          <SystemTelemetryFlowchart showNotification={showNotification} />
         )}
       </main>
 

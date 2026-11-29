@@ -6,6 +6,8 @@
  * without requiring client-side API key handling or frontend exposure.
  */
 
+import { recordGeminiTelemetry } from "../api/services/system-telemetry.js";
+
 const DEFAULT_MODEL = "gemini-1.5-flash";
 
 /**
@@ -92,6 +94,7 @@ export async function callGeminiAPI({
   });
 
   if (!response.ok) {
+    recordGeminiTelemetry({ ok: false, statusCode: response.status });
     const errText = await response.text();
     let msg = `Gemini API error [${response.status}]`;
     try {
@@ -109,8 +112,10 @@ export async function callGeminiAPI({
   const textOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
   if (!textOutput) {
+    recordGeminiTelemetry({ ok: false, statusCode: response.status });
     throw new Error("No response text returned from Gemini API.");
   }
 
+  recordGeminiTelemetry({ ok: true, statusCode: response.status });
   return textOutput;
 }

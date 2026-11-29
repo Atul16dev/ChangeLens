@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { recordEmailTelemetry } from "./system-telemetry.js";
 
 const MAX_SENT_EMAILS_LOG = 25;
 const sentEmails = [];
@@ -86,10 +87,12 @@ export async function sendEmail({ to, subject, html, text }) {
   let info = null;
   try {
     info = await currentTransporter.sendMail(mailOptions);
+    recordEmailTelemetry({ ok: true });
     if (process.env.NODE_ENV !== "test") {
       console.log(`✉️ [EmailService] Email sent (MessageId: ${info?.messageId || "ok"})`);
     }
   } catch (err) {
+    recordEmailTelemetry({ ok: false });
     console.error(`❌ [EmailService] SMTP error:`, err.message || err);
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
       throw new Error(`Email delivery failed: ${err.message || "SMTP error"}`);
@@ -255,6 +258,81 @@ export async function sendAdminInvitationEmail({ to, inviterName, role, inviteUr
         <p style="font-size: 12px; color: #64748b;">If you were not expecting this invitation, you can safely ignore this email.</p>
         <div class="footer">
           &copy; ${new Date().getFullYear()} ChangeLens Code Impact Intelligence. All rights reserved.
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({ to, subject, html, text });
+}
+
+/**
+ * Sends a Critical (>90%) Quota Alert Email to Super Admins when a database or external API
+ * approaches exhaustion.
+ */
+export async function sendQuotaAlertEmail({ to, alerts = [], generatedAt }) {
+  const safeAlerts = Array.isArray(alerts) ? alerts : [];
+  if (!to || safeAlerts.length === 0) return { success: false, skipped: true };
+
+  const primary = safeAlerts[0];
+  const subject =
+    safeAlerts.length === 1
+      ? `[ChangeLens Alert] ${primary.label} reached ${primary.usagePercent}% capacity`
+      : `[ChangeLens Alert] ${safeAlerts.length} services exceeded 90% capacity`;
+
+  const textLines = safeAlerts.map(
+    (a) =>
+      `- ${a.label} (${a.usagePercent}%): ${a.message} | Recommended upgrade: ${a.upgradeTarget}`
+  );
+  const text = `ChangeLens Infrastructure Alert\n\nOne or more connected databases/APIs have exceeded 90% of their quota at ${generatedAt || new Date().toISOString()}:\n\n${textLines.join("\n")}\n\nOpen the Super Admin System Flowchart (/admin) to inspect live telemetry and plan migration.\n\n- ChangeLens Telemetry Monitor`;
+
+  const alertRowsHtml = safeAlerts
+    .map(
+      (a) => `
+      <div class="alert-card">
+        <div class="alert-head">
+          <span class="alert-title">${escapeHtml(a.label)}</span>
+          <span class="alert-pill">${escapeHtml(String(a.usagePercent))}% Used</span>
+        </div>
+        <div class="alert-usage">${escapeHtml(a.currentUsage || "")}</div>
+        <p class="alert-msg">${escapeHtml(a.message || "")}</p>
+        <div class="alert-upgrade">Recommended Tier: <strong>${escapeHtml(a.upgradeTarget || "Higher Plan")}</strong></div>
+      </div>`
+    )
+    .join("");
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>ChangeLens Quota Alert</title>
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #020617; color: #f8fafc; margin: 0; padding: 40px 20px; }
+        .container { max-width: 560px; margin: 0 auto; background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 32px; }
+        .logo { font-size: 20px; font-weight: 700; color: #f43f5e; margin-bottom: 16px; }
+        h1 { font-size: 20px; color: #ffffff; margin-bottom: 10px; }
+        p { color: #94a3b8; font-size: 14px; line-height: 1.6; }
+        .alert-card { background: #020617; border: 1px solid rgba(244, 63, 94, 0.45); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+        .alert-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+        .alert-title { font-weight: 700; color: #ffffff; font-size: 14px; }
+        .alert-pill { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 700; background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+        .alert-usage { font-size: 12px; color: #cbd5e1; margin-bottom: 6px; }
+        .alert-msg { font-size: 13px; color: #fca5a5; margin: 4px 0 8px; }
+        .alert-upgrade { font-size: 12px; color: #93c5fd; }
+        .footer { font-size: 12px; color: #64748b; border-top: 1px solid #1e293b; padding-top: 16px; margin-top: 28px; text-align: center; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="logo">🚨 ChangeLens Telemetry Alert</div>
+        <h1>Critical Quota Exceeded (&gt;90%)</h1>
+        <p>The following ChangeLens database or API integration has crossed the 90% capacity threshold. Consider upgrading tiers or archiving old records to avoid service disruption.</p>
+        ${alertRowsHtml}
+        <p style="font-size: 12px; color: #64748b;">Timestamp: ${escapeHtml(generatedAt || new Date().toISOString())} &bull; Cooldown: 12h per service</p>
+        <div class="footer">
+          &copy; ${new Date().getFullYear()} ChangeLens Code Impact Intelligence. Automated Infrastructure Monitor.
         </div>
       </div>
     </body>

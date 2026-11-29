@@ -3,6 +3,11 @@ import { connectMongoDB, closeMongoDB, isMongoConnected } from "./db/mongodb.js"
 import { createApp } from "./app.js";
 import { initBridgeRelay } from "./services/bridge-relay.js";
 import { isCloudinaryConfigured } from "./services/cloudinary.js";
+import { getSystemTelemetry } from "./services/system-telemetry.js";
+import {
+  startQuotaAlertMonitor,
+  stopQuotaAlertMonitor,
+} from "./services/quota-alert-monitor.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -45,9 +50,11 @@ async function startServer() {
   });
 
   const bridgeRelay = initBridgeRelay(server);
+  startQuotaAlertMonitor({ collectTelemetry: getSystemTelemetry });
 
   async function shutdown(signal) {
     console.log(`\n🛑 Received ${signal}. Closing server gracefully...`);
+    stopQuotaAlertMonitor();
     try {
       await bridgeRelay.close();
     } catch {}
