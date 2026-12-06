@@ -101,7 +101,10 @@ export function D3GrowthAreaChart({ days = [] }) {
         analysisAreaPath: '',
         analysisLinePath: '',
         points: [],
-        yTicks: [0, 1],
+        yTicks: [
+          { val: 0, pos: innerH },
+          { val: 1, pos: 0 },
+        ],
         yScaleMax: 1,
       };
     }

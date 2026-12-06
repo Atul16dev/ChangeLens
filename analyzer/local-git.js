@@ -32,10 +32,15 @@ export async function executeGit(args, cwd, options = {}) {
   try {
     const { stdout, stderr } = await execFileAsync("git", args, {
       cwd,
-      timeout: options.timeout || 60000, // 60-second timeout safeguard for network & clone operations
+      timeout: options.timeout || 120000, // 2-minute default timeout for network & clone operations
       maxBuffer: 10 * 1024 * 1024, // 10MB buffer limit
       windowsHide: true,
       ...options,
+      env: {
+        ...process.env,
+        GIT_TERMINAL_PROMPT: "0",
+        ...(options.env || {}),
+      },
     });
     return { stdout: stdout.trim(), stderr: stderr.trim() };
   } catch (error) {

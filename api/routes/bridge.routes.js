@@ -108,6 +108,9 @@ bridgeRoutes.post("/scan/:session", async (req, res) => {
         blastRadius: [],
         allFindings: [],
       },
+      testImpact: result.testImpact || null,
+      riskScore: result.riskScore ?? result.detailedRisk?.score ?? null,
+      detailedRisk: result.detailedRisk || null,
       explanation,
       source: "local-bridge",
       sessionCode,
@@ -123,6 +126,10 @@ bridgeRoutes.post("/scan/:session", async (req, res) => {
       sessionCode,
       analysisId,
       ...result,
+      testImpact: analysisRecord.testImpact,
+      riskScore: analysisRecord.riskScore,
+      detailedRisk: analysisRecord.detailedRisk,
+      explanation,
       title: analysisRecord.title,
     });
   } catch (err) {

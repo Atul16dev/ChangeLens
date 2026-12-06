@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { submitFeedback, getMyFeedback, getPublicFeedback } from '../services/api.js';
 import { FriendlyValidationModal } from './FriendlyValidationModal.jsx';
+import { useAuth } from '../context/auth-context.js';
 
 const CATEGORIES = [
   {
@@ -171,6 +172,7 @@ export function FeedbackModal({
   currentAnalysisId = null,
   initialCategory = 'general_feedback',
 }) {
+  const { user } = useAuth();
   const [activeView, setActiveView] = useState('submit'); // 'submit' | 'community' | 'history'
   const [category, setCategory] = useState(initialCategory);
   const [rating, setRating] = useState(0);
@@ -268,7 +270,7 @@ export function FeedbackModal({
 
   // Load current user's submissions
   useEffect(() => {
-    if (!isOpen || activeView !== 'history') return;
+    if (!isOpen || activeView !== 'history' || !user) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (cancelled) return;
@@ -287,7 +289,7 @@ export function FeedbackModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, activeView]);
+  }, [isOpen, activeView, user]);
 
   if (!isOpen) return null;
 

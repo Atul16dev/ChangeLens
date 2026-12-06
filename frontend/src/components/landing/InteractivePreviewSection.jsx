@@ -139,14 +139,14 @@ npm test tests/auth.test.js
           <div className="scanline-effect" />
 
           {/* Title Bar */}
-          <div className="px-4 sm:px-5 py-2.5 sm:py-3.5 bg-[#0c1220] border-b border-slate-700/80 flex items-center justify-between text-xs text-slate-400">
-            <div className="flex items-center gap-2 sm:gap-3">
-              <div className="flex items-center gap-1.5">
+          <div className="px-3 sm:px-5 py-2.5 sm:py-3.5 bg-[#0c1220] border-b border-slate-700/80 flex items-center justify-between gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
               </div>
-              <span className="font-mono text-slate-300 text-[11px] sm:text-xs truncate max-w-[200px] sm:max-w-none">
+              <span className="font-mono text-slate-300 text-[11px] sm:text-xs truncate min-w-0">
                 changelens-viewer / {activeTab === 'graph' ? 'dag-layout.elk' : activeTab === 'symbols' ? 'symbol-table.ast' : activeTab === 'ai' ? 'pr-risk-review.md' : 'what-if.json'}
               </span>
             </div>

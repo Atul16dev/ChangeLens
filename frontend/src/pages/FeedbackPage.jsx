@@ -223,7 +223,7 @@ export function FeedbackPage() {
 
   // Load user submissions if logged in and tab is 'mine'
   useEffect(() => {
-    if (activeTab !== 'mine') return;
+    if (activeTab !== 'mine' || !user) return;
     let active = true;
     Promise.resolve().then(() => {
       if (!active) return;
@@ -242,7 +242,7 @@ export function FeedbackPage() {
     return () => {
       active = false;
     };
-  }, [activeTab]);
+  }, [activeTab, user]);
 
   // Handle reaction click
   const toggleHelpful = (id) => {
@@ -419,7 +419,8 @@ export function FeedbackPage() {
         (item) =>
           (item.title && item.title.toLowerCase().includes(q)) ||
           (item.message && item.message.toLowerCase().includes(q)) ||
-          (item.author && item.author.toLowerCase().includes(q))
+          ((item.authorName || item.author) &&
+            (item.authorName || item.author).toLowerCase().includes(q))
       );
     }
 
@@ -651,7 +652,7 @@ export function FeedbackPage() {
               {/* Column 1 (3 of 12 cols): Overall Rating & Satisfaction */}
               <div className="md:col-span-3 flex flex-col items-center justify-center text-center p-3 sm:p-4 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80">
                 <div className="flex items-center gap-1.5 text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
-                  <span>{stats?.averageRating ? stats.averageRating.toFixed(1) : '4.9'}</span>
+                  <span>{(stats?.averageRating ?? 0).toFixed(1)}</span>
                   <Star className="w-6 h-6 sm:w-7 sm:h-7 fill-amber-400 text-amber-400 drop-shadow-xs" />
                 </div>
 
@@ -660,7 +661,7 @@ export function FeedbackPage() {
                     <Star
                       key={s}
                       className={`w-3.5 h-3.5 ${
-                        (stats?.averageRating || 4.9) >= s
+                        (stats?.averageRating ?? 0) >= s
                           ? 'fill-amber-400 text-amber-400'
                           : 'text-slate-300 dark:text-slate-600'
                       }`}
@@ -669,12 +670,16 @@ export function FeedbackPage() {
                 </div>
 
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1.5">
-                  {stats?.totalRatings || 42} ratings & {stats?.totalReviews || 28} reviews
+                  {stats?.totalRatings ?? 0} ratings & {stats?.totalReviews ?? 0} reviews
                 </div>
 
                 <span className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                   <Sparkles className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>98.4% Recommended</span>
+                  <span>
+                    {(stats?.totalRatings ?? 0) > 0
+                      ? `${Math.min(100, Math.round((stats?.starPercentages?.[5] || 0) + (stats?.starPercentages?.[4] || 0)))}% Recommended`
+                      : 'Be the first to rate'}
+                  </span>
                 </span>
               </div>
 
@@ -701,8 +706,8 @@ export function FeedbackPage() {
 
                 <div className="space-y-1.5">
                   {[5, 4, 3, 2, 1].map((s) => {
-                    const count = stats?.starDistribution?.[s] ?? (s === 5 ? 32 : s === 4 ? 8 : s === 3 ? 2 : 0);
-                    const pct = stats?.starPercentages?.[s] ?? (s === 5 ? 76 : s === 4 ? 19 : s === 3 ? 5 : 0);
+                    const count = stats?.starDistribution?.[s] ?? 0;
+                    const pct = stats?.starPercentages?.[s] ?? 0;
                     const isSelected = starFilter === s;
 
                     return (
@@ -989,12 +994,12 @@ export function FeedbackPage() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-violet-600 to-cyan-500 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-                              {(item.author || 'User')[0].toUpperCase()}
+                              {(item.authorName || item.author || 'User')[0].toUpperCase()}
                             </div>
                             <div>
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                  {item.author || 'Anonymous Developer'}
+                                  {item.authorName || item.author || 'Anonymous Developer'}
                                 </span>
                                 <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300">
                                   Verified

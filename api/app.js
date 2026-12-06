@@ -6,6 +6,8 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import session from "express-session";
 import MongoStore from "connect-mongo";
+import mongoose from "mongoose";
+import { isMongoConnected } from "./db/mongodb.js";
 import { hydrateUser } from "./middleware/auth.js";
 import { parseAllowedOrigins, getSessionCookieOptions } from "./utils/session-cookie.js";
 import { healthRoutes } from "./routes/health.routes.js";
@@ -31,11 +33,11 @@ export function createApp({ sessionSecret, sessionStore } = {}) {
 
   const secret = sessionSecret || process.env.SESSION_SECRET || "changelens-secure-session-key-entropy-32-chars";
 
-  // Session store: MongoStore when MongoDB URI is configured, else standard MemoryStore
+  // Session store: reuse active Mongoose client for MongoStore when connected, else MemoryStore
   let defaultStore;
-  if (process.env.MONGODB_URI) {
+  if (isMongoConnected()) {
     defaultStore = MongoStore.create({
-      mongoUrl: process.env.MONGODB_URI,
+      client: mongoose.connection.getClient(),
       collectionName: "sessions",
       ttl: 7 * 24 * 60 * 60, // 7 days
     });

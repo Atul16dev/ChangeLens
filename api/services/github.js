@@ -734,7 +734,8 @@ const repoSyncLocks = new Map();
 function withRepoSyncLock(lockKey, fn) {
   const prev = repoSyncLocks.get(lockKey) || Promise.resolve();
   const next = prev.then(fn, fn);
-  const cleanup = next.finally(() => {
+  // Swallow rejection on the internal cleanup chain so a failed clone never triggers UnhandledPromiseRejection
+  const cleanup = next.catch(() => {}).finally(() => {
     if (repoSyncLocks.get(lockKey) === cleanup) {
       repoSyncLocks.delete(lockKey);
     }
@@ -877,7 +878,15 @@ export async function ensureGitHubRepositoryCached({ owner, repo, branch, commit
     let isCloned = false;
     try {
       const s = await fs.stat(path.resolve(targetDir, ".git"));
-      isCloned = s.isDirectory();
+      if (s.isDirectory()) {
+        // Clear any stale lock files left by interrupted/timed-out git runs
+        for (const lockName of ["shallow.lock", "index.lock", "HEAD.lock"]) {
+          await fs.rm(path.resolve(targetDir, ".git", lockName), { force: true }).catch(() => {});
+        }
+        // Verify cached repository actually has a valid HEAD commit (not a half-aborted clone)
+        await executeGit(["rev-parse", "--verify", "HEAD"], targetDir, { timeout: 10000 });
+        isCloned = true;
+      }
     } catch {
       isCloned = false;
     }
@@ -887,15 +896,17 @@ export async function ensureGitHubRepositoryCached({ owner, repo, branch, commit
         await fs.rm(targetDir, { recursive: true, force: true });
       } catch {}
 
-      const cloneArgs = [...authHeaderArgs, "clone", "--depth", "1"];
+      const cloneArgs = [...authHeaderArgs, "clone", "--depth", "1", "--single-branch", "--no-tags"];
       if (branch) {
         cloneArgs.push("--branch", branch);
       }
       cloneArgs.push(cleanRemoteUrl, targetDir);
 
       try {
-        await executeGit(cloneArgs, process.cwd(), { timeout: 60000 });
+        await executeGit(cloneArgs, process.cwd(), { timeout: 180000 });
       } catch (err) {
+        // Clean up any partial/corrupt directory on failed clone so future attempts start fresh
+        await fs.rm(targetDir, { recursive: true, force: true }).catch(() => {});
         const safeErr = maskGitCredentials(err.message);
         throw new Error(
           `Failed to clone repository "${owner}/${repo}": ${safeErr}. If this repository is private, please provide a GitHub Personal Access Token.`
@@ -905,13 +916,13 @@ export async function ensureGitHubRepositoryCached({ owner, repo, branch, commit
       try {
         // Ensure clean remote URL without embedded credentials on disk
         await executeGit(["remote", "set-url", "origin", cleanRemoteUrl], targetDir).catch(() => {});
-        const fetchArgs = [...authHeaderArgs, "fetch", "--depth", "1", "origin"];
+        const fetchArgs = [...authHeaderArgs, "fetch", "--depth", "1", "--no-tags", "origin"];
         if (commitSha) {
           fetchArgs.push(commitSha);
         } else if (branch) {
           fetchArgs.push(branch);
         }
-        await executeGit(fetchArgs, targetDir, { timeout: 45000 });
+        await executeGit(fetchArgs, targetDir, { timeout: 120000 });
       } catch (err) {
         console.warn(`[GitHub Cache] Fetch warning for ${owner}/${repo}:`, maskGitCredentials(err.message));
       }

@@ -65,6 +65,7 @@ export function ProjectHub({
   onClearApiError,
   initialActiveMode = 'repo',
   onActiveModeChange,
+  currentAnalysisId = null,
 }) {
   const { user } = useAuth();
   const displayName = (user?.name && user.name.trim()) ? user.name.trim().split(' ')[0] : (user?.email ? user.email.split('@')[0] : 'Developer');
@@ -477,17 +478,39 @@ export function ProjectHub({
       return;
     }
 
+    const trimmedOwner = commentOwner.trim();
+    const trimmedRepo = commentRepo.trim();
+    const trimmedPRNum = Number(commentPRNumber.trim());
+
+    let customMarkdown;
+    if (!currentAnalysisId) {
+      if (inspectedPR && inspectedPR.number === trimmedPRNum) {
+        const filesPreview = prFiles
+          .slice(0, 15)
+          .map((f) => `- \`${f.path || f.filename}\` (${f.status || 'modified'}, +${f.additions || 0}/-${f.deletions || 0})`)
+          .join('\n');
+        customMarkdown = `### 🔍 ChangeLens PR Inspection: ${trimmedOwner}/${trimmedRepo}#${trimmedPRNum}\n\n**${inspectedPR.title || 'Pull Request Summary'}**\n\nModified Files (${prFiles.length}):\n${filesPreview || '- No modified source files detected'}`;
+      } else {
+        setCommentError('Please run "Analyze PR" or "Inspect PR" first so ChangeLens has an analysis report to post.');
+        return;
+      }
+    }
+
     setPostingComment(true);
     setCommentError(null);
     setCommentSuccess(null);
     try {
       const res = await postCommentToGitHubPR({
-        owner: commentOwner.trim(),
-        repo: commentRepo.trim(),
-        pullNumber: Number(commentPRNumber.trim()),
+        owner: trimmedOwner,
+        repo: trimmedRepo,
+        pullNumber: trimmedPRNum,
         token: commentToken.trim(),
+        analysisId: currentAnalysisId || undefined,
+        customMarkdown,
       });
-      setCommentSuccess(`Review comment posted to PR #${res.comment?.pullNumber || commentPRNumber}!`);
+      setCommentSuccess(
+        `Review comment ${res?.action === 'updated' ? 'updated' : 'posted'} on PR #${trimmedPRNum}!`
+      );
     } catch (err) {
       setCommentError(err.message || 'Failed to post comment to GitHub PR.');
     } finally {
@@ -1238,12 +1261,12 @@ export function ProjectHub({
                           Modified Files in Pull Request ({prFiles.length}):
                         </div>
                         <div className="max-h-40 overflow-y-auto space-y-1.5 font-mono text-[11px] pr-1">
-                          {prFiles.map((file) => (
+                          {prFiles.map((file, idx) => (
                             <div
-                              key={file.filename}
+                              key={file.path || file.filename || idx}
                               className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-850"
                             >
-                              <span className="text-slate-800 dark:text-slate-300 truncate max-w-md">{file.filename}</span>
+                              <span className="text-slate-800 dark:text-slate-300 truncate max-w-md">{file.path || file.filename}</span>
                               <div className="flex items-center gap-2 shrink-0 text-[10px]">
                                 <span
                                   className={`px-1.5 py-0.2 rounded font-semibold ${

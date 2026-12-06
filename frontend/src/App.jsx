@@ -47,8 +47,9 @@ export default function App() {
                 }
               />
 
-              {/* Alias for dashboard URL */}
+              {/* Alias for dashboard and direct demo entry */}
               <Route path="/dashboard" element={<Navigate to="/app" replace />} />
+              <Route path="/demo" element={<Navigate to="/app?demo=true" replace />} />
 
               {/* Authentication Routes */}
               <Route path="/login" element={<LoginPage />} />

@@ -281,6 +281,9 @@ export function connectCloudTunnel({
                       changes: analysisRecord.changes,
                       graph: analysisRecord.graph,
                       impactAnalysis: analysisRecord.impactAnalysis,
+                      testImpact: analysisRecord.testImpact || null,
+                      riskScore: analysisRecord.riskScore ?? analysisRecord.detailedRisk?.score ?? null,
+                      detailedRisk: analysisRecord.detailedRisk || null,
                     },
                   })
                 );
@@ -492,6 +495,9 @@ export async function startLocalBridgeServer(options = {}) {
             changes: analysisRecord.changes,
             graph: analysisRecord.graph,
             impactAnalysis: analysisRecord.impactAnalysis,
+            testImpact: analysisRecord.testImpact || null,
+            riskScore: analysisRecord.riskScore ?? analysisRecord.detailedRisk?.score ?? null,
+            detailedRisk: analysisRecord.detailedRisk || null,
           })
         );
         return;

@@ -37,7 +37,9 @@ export async function getJobStatus(jobId) {
   const res = await fetchWithRetry(`${API_BASE}/jobs/${jobId}`);
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data.error?.message || `Failed to fetch job status`);
+    const err = new Error(data.error?.message || `Failed to fetch job status`);
+    err.statusCode = res.status;
+    throw err;
   }
   return data.data;
 }
@@ -79,9 +81,15 @@ export async function pollJobUntilComplete(jobId, { onProgress = null, pollInter
           }
           if (job.status === "FAILED") {
             cleanup();
-            return reject(new Error(job.error?.message || "Analysis job failed."));
+            const jobErr = new Error(job.error?.message || "Analysis job failed.");
+            jobErr.isJobFailure = true;
+            return reject(jobErr);
           }
         } catch (err) {
+          if (err?.statusCode === 404 || err?.statusCode === 400) {
+            cleanup();
+            return reject(err);
+          }
           console.warn("[Queue Poll] Transient polling error:", err);
         }
 
@@ -116,7 +124,9 @@ export async function pollJobUntilComplete(jobId, { onProgress = null, pollInter
           try {
             const data = JSON.parse(e.data);
             cleanup();
-            reject(new Error(data.error?.message || "Analysis job failed."));
+            const jobErr = new Error(data.error?.message || "Analysis job failed.");
+            jobErr.isJobFailure = true;
+            reject(jobErr);
           } catch (err) {
             cleanup();
             reject(err);
@@ -162,6 +172,9 @@ export async function runImpactAnalysis({ repoPath, changedFiles, baseRef, maxDe
         return data.data;
       }
     } catch (queueErr) {
+      if (queueErr?.isJobFailure) {
+        throw queueErr;
+      }
       console.warn('[Queue Client] Async queue dispatch failed, falling back to synchronous execution:', queueErr);
     }
   }

@@ -205,8 +205,9 @@ export function DashboardPage() {
       setIsSimulating(false);
       setBackendStatus('online');
 
-      const targetDir = impactRes?.summary?.targetDir || '';
-      const targetChangedFiles = impactRes?.summary?.changedFiles || [];
+      const targetDir = impactRes?.targetDir || impactRes?.summary?.targetDir || '';
+      const targetChangedFiles =
+        impactRes?.changedFiles || impactRes?.summary?.changedFiles || [];
       const isDemo =
         targetDir.includes('mern-sample') ||
         (typeof window !== 'undefined' &&
@@ -282,8 +283,9 @@ export function DashboardPage() {
       setIsSimulating(false);
       setBackendStatus('online');
 
-      const targetDir = impactRes?.summary?.targetDir || '';
-      const targetChangedFiles = impactRes?.summary?.changedFiles || [];
+      const targetDir = impactRes?.targetDir || impactRes?.summary?.targetDir || '';
+      const targetChangedFiles =
+        impactRes?.changedFiles || impactRes?.summary?.changedFiles || [];
       setActiveTargetContext({
         repoPath: targetDir,
         changedFiles: Array.isArray(targetChangedFiles) ? targetChangedFiles : [],
@@ -655,11 +657,12 @@ export function DashboardPage() {
         if (!isCancelled) setBackendStatus('offline');
       }
 
-      // Check URL query parameters for ?analysisId=...
+      // Check URL query parameters for ?analysisId=... or ?demo=true
       if (typeof window !== 'undefined') {
         try {
           const params = new URLSearchParams(window.location.search);
           const urlAnalysisId = params.get('analysisId');
+          const wantsDemo = params.get('demo') === 'true';
 
           if (urlAnalysisId) {
             const success = await loadSavedAnalysis(urlAnalysisId, {
@@ -675,6 +678,26 @@ export function DashboardPage() {
             if (!success && !isCancelled) {
               updateUrlAnalysisId(null);
               setIsProjectHubOpen(true);
+            }
+          } else if (wantsDemo && !isCancelled) {
+            setActiveHubTab('demo');
+            setIsDemoMode(true);
+            setLoading(true);
+            setLoadingMessage('Launching Demo Blast Radius Playground...');
+            try {
+              const demoData = await runImpactAnalysis({
+                changedFiles: ['server/models/user.js'],
+              });
+              if (!isCancelled && demoData?.analysisId) {
+                await loadSavedAnalysis(demoData.analysisId, {
+                  manageLoading: false,
+                  onSuccess: () => {
+                    if (!isCancelled) setIsProjectHubOpen(false);
+                  },
+                });
+              }
+            } finally {
+              if (!isCancelled) setLoading(false);
             }
           }
         } catch (err) {
@@ -778,7 +801,6 @@ export function DashboardPage() {
         simulatedFile={simulationData?.simulatedFile}
         onExitSimulation={handleExitSimulation}
         onOpenHistory={() => setIsHistoryOpen(true)}
-        onOpenGitHub={() => setIsGitHubOpen(true)}
         onOpenProjectHub={() => setIsProjectHubOpen((prev) => !prev)}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
         isDemoMode={isDemoMode}
@@ -896,6 +918,7 @@ export function DashboardPage() {
             loading={loading}
             apiError={error}
             onClearApiError={() => setError(null)}
+            currentAnalysisId={currentAnalysisId}
           />
         ) : (
           <div className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">

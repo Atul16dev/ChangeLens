@@ -573,6 +573,8 @@ export async function getAnalysisImpact(req, res, next) {
     res.status(200).json({
       success: true,
       data: {
+        targetDir: analysis.targetDir || "",
+        changedFiles: Array.isArray(analysis.changedFiles) ? analysis.changedFiles : [],
         summary: analysis.summary || {},
         brokenImports: impact.brokenImports || [],
         staleRenames: impact.staleRenames || [],

@@ -78,7 +78,9 @@ export function AdminPage() {
       setLoading(true);
       const [usersRes, invitesRes] = await Promise.all([
         listAdminUsers({ limit: 100, search: searchTerm, role: roleFilter, status: statusFilter }),
-        listAdminInvites({ limit: 100 }),
+        isSuperAdmin
+          ? listAdminInvites({ limit: 100 })
+          : Promise.resolve({ data: { invitations: [] } }),
       ]);
 
       const usersData = usersRes.data?.users || [];
@@ -97,7 +99,7 @@ export function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, roleFilter, statusFilter]);
+  }, [searchTerm, roleFilter, statusFilter, isSuperAdmin]);
 
   useEffect(() => {
     let active = true;
@@ -254,8 +256,8 @@ export function AdminPage() {
             </p>
           </div>
 
-          {/* Action: Send Invite (Super Admin or Users Manager) */}
-          {(isSuperAdmin || user?.permissions?.canManageUsers) && (
+          {/* Action: Send Invite (Super Admin Only) */}
+          {isSuperAdmin && (
             <button
               onClick={() => setIsInviteModalOpen(true)}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm transition shadow-lg shadow-indigo-600/25 shrink-0"
@@ -337,17 +339,19 @@ export function AdminPage() {
               <span>Active Staff ({staffMembers.length})</span>
             </button>
 
-            <button
-              onClick={() => setActiveTab('invites')}
-              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-                activeTab === 'invites'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Mail className="w-3.5 h-3.5 shrink-0" />
-              <span>Invitations ({invitesList.length})</span>
-            </button>
+            {isSuperAdmin && (
+              <button
+                onClick={() => setActiveTab('invites')}
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+                  activeTab === 'invites'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>Invitations ({invitesList.length})</span>
+              </button>
+            )}
 
             <button
               onClick={() => setActiveTab('users')}
@@ -555,8 +559,8 @@ export function AdminPage() {
           </div>
         )}
 
-        {/* Tab 2: Invitations Table */}
-        {activeTab === 'invites' && (
+        {/* Tab 2: Invitations Table (Super Admin Only) */}
+        {activeTab === 'invites' && isSuperAdmin && (
           <div className="bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm overflow-hidden backdrop-blur-xl">
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
